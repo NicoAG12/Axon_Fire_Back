@@ -1,10 +1,22 @@
 import { Response } from 'express';
 import PDFDocument from 'pdfkit';
 import path from 'path';
+import fs from 'fs';
 import { InformesRepositorio } from "./informes.repository";
 import { ActualizarBorradorDTO } from "./DTO/informes_dto";
 import { formatToARTString } from "../../lib/utils";
 import { AlertaRepositorio } from '../alerta/alerta.repository';
+
+function resolveAssetPath(filename: string): string | null {
+    const candidates = [
+        path.resolve(__dirname, '../../../utils', filename),
+        path.join(process.cwd(), 'utils', filename),
+    ];
+    for (const candidate of candidates) {
+        if (fs.existsSync(candidate)) return candidate;
+    }
+    return null;
+}
 
 export class InformesService {
     private repo: InformesRepositorio;
@@ -29,15 +41,16 @@ export class InformesService {
     generarPDF = (alertaId: string, res: Response) => {
         return new Promise<void>(async (resolve, reject) => {
             try {
-                const informe = await this.repo.obtenerDatosParaInforme(alertaId);
-                if (!informe) return reject(new Error('Informe no encontrado'));
+                const alerta = await this.repo.obtenerDatosParaInforme(alertaId);
+                if (!alerta) return reject(new Error('Alerta no encontrada'));
 
+                const informe = alerta.informe;
                 const buffers: Buffer[] = [];
                 const doc = new PDFDocument({
                     size: 'A4',
-                    margins: { top: 120, bottom: 50, left: 50, right: 50 },
+                    margins: { top: 125, bottom: 50, left: 50, right: 50 },
                     info: {
-                        Title: 'Informe de Emergencia',
+                        Title: 'Constancia de Intervención - Axion Fire',
                         Author: 'Axion Fire - Sistema de Gestión',
                     },
                 });
@@ -47,21 +60,27 @@ export class InformesService {
                     const pdfBuffer = Buffer.concat(buffers);
                     res.setHeader('Content-Type', 'application/pdf');
                     res.setHeader('Content-Disposition',
-                        `attachment; filename="informe_emergencia_${alertaId.substring(0, 8)}.pdf"`);
+                        `inline; filename="informe_emergencia_${alertaId.substring(0, 8)}.pdf"`);
                     res.end(pdfBuffer);
                     resolve();
                 });
                 doc.on('error', reject);
 
+                const logoCentro = resolveAssetPath('prueba_2.png');
+                const logoIzq = resolveAssetPath('prueba.png');
+
                 const addHeader = () => {
                     const originalY = doc.y;
-                    const originalX = doc.x;
 
-                    const centerImageWidth = 250;
-                    const centerX = (doc.page.width / 2) - (centerImageWidth / 2);
-                    doc.image(path.join(process.cwd(), 'utils', 'prueba_2.png'), centerX, 15, { width: centerImageWidth });
+                    if (logoCentro) {
+                        const centerImageWidth = 250;
+                        const centerX = (doc.page.width / 2) - (centerImageWidth / 2);
+                        doc.image(logoCentro, centerX, 15, { width: centerImageWidth });
+                    }
 
-                    doc.image(path.join(process.cwd(), 'utils', 'prueba.png'), 50, 25, { width: 60 });
+                    if (logoIzq) {
+                        doc.image(logoIzq, 50, 25, { width: 60 });
+                    }
 
                     doc.fontSize(9).font('Helvetica-Bold');
                     doc.text('ASOCIACIÓN CUERPO DE RESCATE Y BOMBEROS VOLUNTARIOS DE YERBA BUENA', 0, 28, { align: 'center', width: doc.page.width });
@@ -71,7 +90,7 @@ export class InformesService {
 
                     doc.moveTo(50, 115).lineTo(545, 115).stroke();
 
-                    doc.y = originalY;
+                    doc.y = Math.max(originalY, 125);
                     doc.x = 50;
                 };
 
@@ -81,17 +100,101 @@ export class InformesService {
                 const fechaActual = new Date().toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' });
                 doc.fontSize(10).font('Helvetica')
                     .text(`Ciudad de Yerba Buena, ${fechaActual}`, { align: 'right' });
-                doc.moveDown(2);
+                doc.moveDown(1.5);
 
-                doc.fontSize(20).font('Helvetica-Bold')
-                    .text('Constancia de intervencion', { align: 'center' });
-                doc.moveDown(2);
+                doc.fontSize(18).font('Helvetica-Bold')
+                    .text('Constancia de Intervención', { align: 'center' });
+                doc.moveDown(0.3);
+                doc.fontSize(9).font('Helvetica')
+                    .text(`Expediente / Siniestro #${alerta.id.substring(0, 8).toUpperCase()}`, { align: 'center' });
+                doc.moveDown(1.5);
 
-                if (informe.observaciones_admin) {
-                    doc.moveDown(0.5);
-                    doc.fontSize(11).font('Helvetica').text(informe.observaciones_admin, { align: 'justify' });
-                    doc.moveDown(1);
+                // Datos de la emergencia
+                doc.fontSize(12).font('Helvetica-Bold').text('Datos de la Emergencia');
+                doc.moveDown(0.4);
+
+                const duracionHoras = ((alerta.duracion_total_alerta || 0) / 3_600_000).toFixed(1);
+                const datosGenerales = [
+                    ['Tipo de siniestro', alerta.subCategoriaAlerta?.nombre_sub_categoria || 'No especificado'],
+                    ['Categoría', alerta.subCategoriaAlerta?.categoriaAlerta?.nombre_categoria || 'No especificada'],
+                    ['Estado', alerta.estadoAlerta?.nombre_estado || 'No especificado'],
+                    ['Ubicación', alerta.ubicacion || 'No especificada'],
+                    ['Fecha/hora inicio', formatToARTString(alerta.fecha_hora) || 'N/A'],
+                    ['Fecha/hora finalización', formatToARTString(alerta.fecha_hora_finalizacion) || 'N/A'],
+                    ['Duración total', `${duracionHoras} horas`],
+                ];
+
+                doc.fontSize(10);
+                for (const [label, valor] of datosGenerales) {
+                    doc.font('Helvetica-Bold').text(`${label}: `, { continued: true });
+                    doc.font('Helvetica').text(String(valor));
                 }
+
+                doc.moveDown(1);
+
+                // Personal asistente
+                doc.fontSize(12).font('Helvetica-Bold').text('Personal Asistente');
+                doc.moveDown(0.4);
+
+                if (!alerta.respuestas || alerta.respuestas.length === 0) {
+                    doc.fontSize(10).font('Helvetica').text('No se registraron asistencias confirmadas.');
+                } else {
+                    const tableTop = doc.y;
+                    const col1 = 50;
+                    const col2 = 80;
+                    const col3 = 260;
+                    const col4 = 410;
+
+                    doc.fontSize(10).font('Helvetica-Bold');
+                    doc.text('#', col1, tableTop);
+                    doc.text('Nombre', col2, tableTop);
+                    doc.text('Apellido', col3, tableTop);
+                    doc.text('Rango', col4, tableTop);
+                    doc.moveDown(0.3);
+                    doc.moveTo(50, doc.y).lineTo(545, doc.y).stroke();
+                    doc.moveDown(0.3);
+
+                    doc.fontSize(10).font('Helvetica');
+                    alerta.respuestas.forEach((r: any, i: number) => {
+                        const bombero = r.usuarioId?.bombero;
+                        const y = doc.y;
+                        doc.text(`${i + 1}`, col1, y);
+                        doc.text(bombero?.nombre || 'N/A', col2, y);
+                        doc.text(bombero?.apellido || 'N/A', col3, y);
+                        doc.text(bombero?.rangoBombero?.nombre_rol || 'N/A', col4, y);
+                        doc.moveDown(0.25);
+                    });
+                    doc.x = 50;
+                }
+
+                doc.moveDown(1);
+
+                // Observaciones de la emergencia
+                doc.fontSize(12).font('Helvetica-Bold').text('Observaciones de la Emergencia');
+                doc.moveDown(0.4);
+                doc.fontSize(10).font('Helvetica')
+                    .text(alerta.observaciones || 'Sin observaciones registradas.', { align: 'justify' });
+
+                if (informe?.observaciones_admin) {
+                    doc.moveDown(1);
+                    doc.fontSize(12).font('Helvetica-Bold').text('Informe Post-Emergencia / Observaciones del Comando');
+                    doc.moveDown(0.4);
+                    doc.fontSize(10).font('Helvetica').text(informe.observaciones_admin, { align: 'justify' });
+                }
+
+                if (informe?.detalles_propiedad) {
+                    doc.moveDown(1);
+                    doc.fontSize(12).font('Helvetica-Bold').text('Detalles de la Propiedad Afectada');
+                    doc.moveDown(0.4);
+                    doc.fontSize(10).font('Helvetica').text(informe.detalles_propiedad, { align: 'justify' });
+                }
+
+                doc.moveDown(2);
+                doc.moveTo(50, doc.y).lineTo(545, doc.y).stroke();
+                doc.moveDown(0.5);
+                doc.fontSize(8).font('Helvetica')
+                    .text(`Documento generado el ${new Date().toLocaleDateString('es-AR')} a las ${new Date().toLocaleTimeString('es-AR')}`, { align: 'center' });
+                doc.text('Este documento es válido para presentación ante aseguradoras y organismos de desarrollo social.', { align: 'center' });
 
                 doc.end();
             } catch (err) {
@@ -247,7 +350,11 @@ export class InformesService {
     obtenerDatosInforme = async (alertaId: string) => {
         const alerta = await this.repo.obtenerDatosParaInforme(alertaId);
         if (!alerta) throw new Error('Alerta no encontrada');
-        return alerta;
+        return {
+            ...alerta,
+            observaciones_admin: alerta.informe?.observaciones_admin ?? null,
+            detalles_propiedad: alerta.informe?.detalles_propiedad ?? null,
+        };
     }
     /*
 

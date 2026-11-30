@@ -2,41 +2,35 @@ import { prisma } from "../../lib/prisma";
 import { ActualizarBorradorDTO } from "./DTO/informes_dto";
 
 export class InformesRepositorio {
-    /*
-    --Se modifico por cambio en la logica de informes.
-        async obtenerDatosParaInforme(alertaId: string) {
-            return await prisma.alerta.findUnique({
-                where: { id: alertaId },
-                include: {
-                    subCategoriaAlerta: {
-                        include: { categoriaAlerta: true }
-                    },
-                    estadoAlerta: true,
-                    respuestas: {
-                        where: { estado_respuesta: 'ACEPTADO' },
-                        include: {
-                            usuarioId: {
-                                select: {
-                                    bombero: {
-                                        select: {
-                                            nombre: true,
-                                            apellido: true,
-                                            rangoBombero: {
-                                                select: { nombre_rol: true }
-                                            }
+    async obtenerDatosParaInforme(alertaId: string) {
+        return await prisma.alerta.findUnique({
+            where: { id: alertaId },
+            include: {
+                subCategoriaAlerta: {
+                    include: { categoriaAlerta: true }
+                },
+                estadoAlerta: true,
+                respuestas: {
+                    where: { estado_respuesta: 'ACEPTADO' },
+                    include: {
+                        usuarioId: {
+                            select: {
+                                bombero: {
+                                    select: {
+                                        nombre: true,
+                                        apellido: true,
+                                        rangoBombero: {
+                                            select: { nombre_rol: true }
                                         }
                                     }
                                 }
                             }
                         }
-                    },
-                    informe: true
-                }
-            });
-        }
-    */
-    async obtenerDatosParaInforme(alertaId: string) {
-        return await prisma.informes_emergencia.findUnique({ where: { alerta_id: alertaId } })
+                    }
+                },
+                informe: true
+            }
+        });
     }
 
     async obtenerBorradorPorAlerta(alertaId: string) {
@@ -71,11 +65,14 @@ export class InformesRepositorio {
             create: {
                 alerta_id: alertaId,
                 creado_por: userId,
+                observaciones_admin: data.observaciones_admin,
+                ...(data.detalles_propiedad !== undefined ? { detalles_propiedad: data.detalles_propiedad } : {}),
                 fecha_creacion: new Date(),
                 fecha_actualizacion: new Date()
             },
             update: {
                 observaciones_admin: data.observaciones_admin,
+                ...(data.detalles_propiedad !== undefined ? { detalles_propiedad: data.detalles_propiedad } : {}),
                 fecha_actualizacion: new Date()
             }
         })
