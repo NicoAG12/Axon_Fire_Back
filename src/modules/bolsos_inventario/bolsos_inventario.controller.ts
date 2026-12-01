@@ -8,14 +8,15 @@ export class BolsosInventarioController {
     agregarInventario = async (req: Request, res: Response) => {
         try {
             const data: AgregarInventarioBolsoDTO = req.body;
-            if (!data.bolsoId || !data.herramientaId || typeof data.cantidad !== 'number') {
-                return res.status(400).json({ error: 'bolsoId, herramientaId y cantidad son requeridos' });
+            if (!data.bolsoId || !data.herramientaId || typeof data.cantidad !== 'number' || data.cantidad < 1) {
+                return res.status(400).json({ error: 'bolsoId, herramientaId y cantidad (>= 1) son requeridos' });
             }
             const resultado = await this.service.agregarInventario(data);
             return res.status(201).json(resultado);
         } catch (error: any) {
             console.error('Error al agregar inventario:', error);
-            return res.status(500).json({ error: error.message });
+            const status = error?.statusCode || (error?.message?.includes('stock') ? 400 : 500);
+            return res.status(status).json({ error: error.message });
         }
     };
 
@@ -37,11 +38,15 @@ export class BolsosInventarioController {
         try {
             const { id } = req.params as { id: string };
             const data: ActualizarInventarioBolsoDTO = req.body;
+            if (data.cantidad !== undefined && (typeof data.cantidad !== 'number' || data.cantidad < 1)) {
+                return res.status(400).json({ error: 'La cantidad debe ser al menos 1' });
+            }
             const resultado = await this.service.actualizar(id, data);
             return res.status(200).json(resultado);
         } catch (error: any) {
             console.error('Error al actualizar inventario:', error);
-            return res.status(500).json({ error: error.message });
+            const status = error?.statusCode || 500;
+            return res.status(status).json({ error: error.message });
         }
     };
 
@@ -52,7 +57,14 @@ export class BolsosInventarioController {
             return res.status(204).send();
         } catch (error: any) {
             console.error('Error al eliminar inventario:', error);
-            return res.status(500).json({ error: error.message });
+            if (error?.statusCode === 409 || error?.code === 'P2003') {
+                const msg = error?.statusCode === 409
+                    ? error.message
+                    : 'No se puede quitar este material porque tiene checklists de bolso asociados.';
+                return res.status(409).json({ error: msg });
+            }
+            const status = error?.statusCode || 500;
+            return res.status(status).json({ error: error.message });
         }
     };
 }

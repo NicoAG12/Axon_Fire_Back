@@ -1,5 +1,5 @@
 import { SectoresRepositorio } from "./sectores.repository";
-import { CrearSectorDTO } from "./DTO/sectores_DTO";
+import { CrearSectorDTO, ActualizarSectorDTO } from "./DTO/sectores_DTO";
 
 export class SectoresService {
     private repositorio = new SectoresRepositorio();
@@ -14,6 +14,10 @@ export class SectoresService {
 
     async obtenerPorId(id: string) {
         return await this.repositorio.obtenerPorId(id);
+    }
+
+    async actualizar(id: string, data: ActualizarSectorDTO) {
+        return await this.repositorio.actualizar(id, data);
     }
 
     async eliminar(id: string) {

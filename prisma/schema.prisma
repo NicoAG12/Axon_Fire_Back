@@ -223,6 +223,7 @@ model checklist_detalle {
 model bolsos {
   id                 String                        @id @default(uuid())
   nombre_bolso       String
+  estado             estado_camion                 @default(ACTIVO)
   bolsos_inventarios bolsos_inventario[]
   checklists         checklist_bolsos_emergencia[]
 }

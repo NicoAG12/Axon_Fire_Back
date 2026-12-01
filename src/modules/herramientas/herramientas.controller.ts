@@ -47,10 +47,22 @@ export class HerramientasController {
         try {
             const { id } = req.params as { id: string };
             const data: ActualizarHerramientaDTO = req.body;
-            const resultado = await this.service.actualizar(id, data);
+            if (data.nombre_herramienta !== undefined && !data.nombre_herramienta.trim()) {
+                return res.status(400).json({ error: 'nombre_herramienta no puede estar vacío' });
+            }
+            if (data.cantidad_disponible !== undefined && (typeof data.cantidad_disponible !== 'number' || data.cantidad_disponible < 0)) {
+                return res.status(400).json({ error: 'cantidad_disponible debe ser un número mayor o igual a 0' });
+            }
+            const resultado = await this.service.actualizar(id, {
+                ...(data.nombre_herramienta !== undefined ? { nombre_herramienta: data.nombre_herramienta.trim() } : {}),
+                ...(data.cantidad_disponible !== undefined ? { cantidad_disponible: data.cantidad_disponible } : {}),
+            });
             return res.status(200).json(resultado);
         } catch (error: any) {
             console.error('Error al actualizar herramienta:', error);
+            if (error?.code === 'P2025') {
+                return res.status(404).json({ error: 'Herramienta no encontrada' });
+            }
             return res.status(500).json({ error: error.message });
         }
     };
@@ -62,6 +74,14 @@ export class HerramientasController {
             return res.status(204).send();
         } catch (error: any) {
             console.error('Error al eliminar herramienta:', error);
+            if (error?.code === 'P2003') {
+                return res.status(409).json({
+                    error: 'No se puede eliminar esta herramienta porque está asignada a un móvil, bolso o tiene controles registrados.'
+                });
+            }
+            if (error?.code === 'P2025') {
+                return res.status(404).json({ error: 'Herramienta no encontrada' });
+            }
             return res.status(500).json({ error: error.message });
         }
     };
