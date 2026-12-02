@@ -33,11 +33,43 @@ const PORT = parseInt(process.env.PORT || '3000', 10);
 app.use(express.json());
 app.use(cors());
 
+async function ensureDatabaseSchema() {
+  await prisma.$executeRawUnsafe(`
+    DO $$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'estado_camion') THEN
+        CREATE TYPE "estado_camion" AS ENUM ('ACTIVO', 'INACTIVO');
+      END IF;
+
+      IF EXISTS (
+        SELECT 1 FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_name = 'bolsos'
+      ) AND NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'bolsos' AND column_name = 'estado'
+      ) THEN
+        ALTER TABLE "bolsos" ADD COLUMN "estado" "estado_camion" NOT NULL DEFAULT 'ACTIVO';
+      END IF;
+
+      IF EXISTS (
+        SELECT 1 FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_name = 'users'
+      ) AND NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'activo'
+      ) THEN
+        ALTER TABLE "users" ADD COLUMN "activo" BOOLEAN NOT NULL DEFAULT true;
+      END IF;
+    END $$;
+  `);
+}
+
 async function main() {
   try {
     // 1. Verificar conexión con la DB
     await prisma.$connect();
     console.log('✅ Conectado a PostgreSQL correctamente');
+    await ensureDatabaseSchema();
 
     // 2. Asociar nuestras rutas a Express
     app.use('/usuarios', verificarHeaders, rutasUsuarios);
