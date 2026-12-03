@@ -99,6 +99,9 @@ export class AlertaRepositorio {
             },
             include: {
                 estadoAlerta: true
+            },
+            orderBy: {
+                fecha_hora: 'desc'
             }
         })
     }
