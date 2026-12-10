@@ -2,7 +2,9 @@ import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import bcrypt from "bcrypt"
-const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
+import { createPgPoolConfig } from '../src/lib/prisma';
+
+const adapter = new PrismaPg(createPgPoolConfig());
 const prisma = new PrismaClient({ adapter });
 
 async function seed() {

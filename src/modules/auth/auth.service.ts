@@ -39,7 +39,9 @@ export class AuthService {
             rol: usuario.rol
         }
 
-        return this.jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN })
+        return this.jwt.sign(payload, process.env.JWT_SECRET as string, {
+            expiresIn: process.env.JWT_EXPIRES_IN || '24h'
+        })
 
     }
 } 

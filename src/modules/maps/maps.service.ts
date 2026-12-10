@@ -26,11 +26,14 @@ export class MapsService {
         }
 
         return {
+            id: alerta.id,
+            id_alerta: alerta.id,
             latitud: alerta.latitud,
             longitud: alerta.longitud,
-            tipo_emergencia: alerta.subCategoriaAlerta.nombre_sub_categoria,
+            tipo_emergencia: alerta.subCategoriaAlerta?.nombre_sub_categoria || 'EMERGENCIA',
             direccion_exacta: alerta.ubicacion,
-            nivel_prioridad: alerta.prioridad
+            nivel_prioridad: alerta.prioridad,
+            observaciones: alerta.observaciones || null,
         };
     }
 }
