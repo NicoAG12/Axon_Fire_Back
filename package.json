@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "nodemon --watch src --ext ts --exec ts-node src/index.ts",
     "build": "prisma generate && tsc",
-    "start": "node dist/index.js",
-    "start:render": "npx prisma migrate deploy && node dist/index.js",
+    "start": "prisma migrate deploy && node dist/index.js",
+    "start:render": "prisma migrate deploy && node dist/index.js",
     "db:migrate": "prisma migrate dev",
     "db:migrate:deploy": "prisma migrate deploy",
     "db:generate": "prisma generate",
@@ -16,7 +16,7 @@
     "db:seed": "tsx prisma/seed.ts"
   },
   "engines": {
-    "node": ">=22.0.0"
+    "node": "22.x"
   },
   "keywords": [],
   "author": "",

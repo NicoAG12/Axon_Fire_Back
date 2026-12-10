@@ -2,7 +2,7 @@ import express from 'express';
 import 'dotenv/config';
 import cors from 'cors';
 import bcrypt from 'bcrypt';
-import { prisma } from './lib/prisma';
+import { prisma, getDatabaseTargetInfo } from './lib/prisma';
 import { verificarHeaders } from './middlewares/auth.middleware';
 
 import rutasUsuarios from './routes/user.routes';
@@ -149,8 +149,26 @@ async function ensureBaseCatalogs() {
 
 async function main() {
   try {
-    // 1. Verificar conexión con la DB
+    const dbInfo = getDatabaseTargetInfo();
+    console.log(
+      `🗄️ Base de datos objetivo: host=${dbInfo.host} port=${dbInfo.port} db=${dbInfo.database} ssl=${dbInfo.useSsl}`
+    );
+
+    if (!dbInfo.configured) {
+      throw new Error(
+        'Falta la variable de entorno DATABASE_URL. Configurala en Render -> Environment.'
+      );
+    }
+
+    if (process.env.RENDER && dbInfo.isLocalHost) {
+      throw new Error(
+        `DATABASE_URL en Render apunta a localhost (${dbInfo.host}:${dbInfo.port}). Configurá la Internal Database URL de PostgreSQL en Render -> Environment.`
+      );
+    }
+
+    // 1. Verificar conexión real con la DB
     await prisma.$connect();
+    await prisma.$queryRawUnsafe('SELECT 1');
     console.log('✅ Conectado a PostgreSQL correctamente');
     await ensureDatabaseSchema();
     await ensureBaseCatalogs();
