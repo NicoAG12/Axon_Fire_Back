@@ -9,6 +9,91 @@ datasource db {
 enum user_roles {
   USER
   ADMIN
+  SUPERADMIN
+}
+
+enum estado_operativo_cuartel {
+  OPERATIVO
+  APOYO_LIMITADO
+  FUERA_DE_SERVICIO
+}
+
+enum modalidad_respuesta {
+  CUARTEL
+  DIRECTO
+}
+
+enum estado_aptitud_movil {
+  APTO
+  CONDICIONAL
+  FUERA_DE_SERVICIO
+}
+
+enum estado_apoyo_cuartel {
+  PENDIENTE
+  ACEPTADO
+  RECHAZADO
+  FINALIZADO
+}
+
+enum estado_zona_caliente {
+  INACTIVA
+  ACTIVA
+  CONTROLADA
+}
+
+enum estado_era_personal {
+  ADENTRO
+  RESERVA
+  EGRESADO
+  MAYDAY
+}
+
+enum origen_mayday {
+  RADIO_COMANDO
+  AIRE_VENCIDO
+  SOS_PERSONAL
+  HOMBRE_CAIDO
+}
+
+enum estado_mayday {
+  ACTIVO
+  RESCATADO
+  FALSO_POS
+}
+
+enum origen_tiempo_alerta {
+  MANUAL
+  GEOFENCE
+  AUTOMATICO
+}
+
+model cuarteles {
+  id                   String                   @id @default(uuid())
+  nombre               String
+  codigo               String                   @unique
+  ciudad               String
+  jurisdiccion         String
+  direccion            String
+  telefono             String?
+  resolucion           String?
+  latitud              Float
+  longitud             Float
+  radio_geofence_m     Int                      @default(120)
+  activo               Boolean                  @default(true)
+  estado_operativo     estado_operativo_cuartel @default(OPERATIVO)
+  fecha_creacion       DateTime                 @default(now())
+
+  usuarios             usuarios[]
+  camiones             camiones[]
+  bolsos               bolsos[]
+  herramientas         herramientas[]
+  alertas              alerta[]                 @relation("CuartelAlerta")
+  alertas_comandadas   alerta[]                 @relation("CuartelComando")
+  pois                 puntos_interes[]
+  checklists_cuartel   checklist_cuartel[]
+  apoyos_solicitados   apoyos_inter_cuarteles[] @relation("CuartelSolicitante")
+  apoyos_recibidos     apoyos_inter_cuarteles[] @relation("CuartelDestino")
 }
 
 enum tipos_respuesta {
@@ -66,6 +151,8 @@ model usuarios {
   password                  String
   rol                       user_roles
   activo                    Boolean                       @default(true)
+  cuartel_id                String                        @default("cuartel_yb")
+  cuartel                   cuarteles                     @relation(fields: [cuartel_id], references: [id])
   bombero                   bomberos?
   respuestas_alertas        respuestas_alertas[]
   registros_comunicacion    registros_comunicacion[]
@@ -77,6 +164,12 @@ model usuarios {
   pois_creados              puntos_interes[]
   controles_fluidos         control_fluidos[]
   mantenimientos            mantenimiento_herramientas[]
+  registros_era_usuario     registros_zona_caliente[]     @relation("EraPersonalUsuario")
+  registros_era_creados     registros_zona_caliente[]     @relation("EraPersonalRegistrador")
+  maydays_afectado          alertas_mayday[]              @relation("MaydayAfectado")
+  maydays_reportados        alertas_mayday[]              @relation("MaydayReportador")
+  tripulaciones_despacho    tripulacion_despacho[]
+  idempotency_logs          idempotency_logs[]
 
   @@map("users")
 }
@@ -118,35 +211,58 @@ model estados_alerta {
 }
 
 model alerta {
-  id                         String                        @id @default(uuid())
-  subCategoriaAlerta         subcategoria_alerta           @relation(fields: [sub_categoria_alerta_id], references: [id])
-  sub_categoria_alerta_id    String
-  ubicacion                  String
-  latitud                    Float?
-  longitud                   Float?
-  prioridad                  nivel_prioridad               @default(MEDIA)
-  observaciones              String
-  estadoAlerta               estados_alerta                @relation(fields: [estado_alerta_id], references: [id])
-  estado_alerta_id           String
-  fecha_hora                 DateTime
-  respuestas                 respuestas_alertas[]
-  registros_comunicacion     registros_comunicacion[]
-  usuarioID                  usuarios                      @relation(fields: [usuario_alta_alerta], references: [id])
-  usuario_alta_alerta        String
-   fecha_hora_finalizacion    DateTime?
-  duracion_total_alerta      Float?                          @default(0)
-  checklistBolsosEmergencias checklist_bolsos_emergencia[]
-  informe                    informes_emergencia?
+  id                          String                        @id @default(uuid())
+  subCategoriaAlerta          subcategoria_alerta           @relation(fields: [sub_categoria_alerta_id], references: [id])
+  sub_categoria_alerta_id     String
+  ubicacion                   String
+  latitud                     Float?
+  longitud                    Float?
+  prioridad                   nivel_prioridad               @default(MEDIA)
+  observaciones               String
+  estadoAlerta                estados_alerta                @relation(fields: [estado_alerta_id], references: [id])
+  estado_alerta_id            String
+  fecha_hora                  DateTime
+  respuestas                  respuestas_alertas[]
+  registros_comunicacion      registros_comunicacion[]
+  usuarioID                   usuarios                      @relation(fields: [usuario_alta_alerta], references: [id])
+  usuario_alta_alerta         String
+  cuartel_id                  String                        @default("cuartel_yb")
+  cuartel                     cuarteles                     @relation("CuartelAlerta", fields: [cuartel_id], references: [id])
+  cuartel_comandante_id       String?
+  cuartelComandante           cuarteles?                    @relation("CuartelComando", fields: [cuartel_comandante_id], references: [id])
+  comandante_incidente_nombre String?
+  zona_caliente_estado        estado_zona_caliente          @default(INACTIVA)
+  zona_caliente_activada_en   DateTime?
+  zona_caliente_controlada_en DateTime?
+  hora_arribo_escena          DateTime?
+  hora_regreso_base           DateTime?
+  origen_tiempos              origen_tiempo_alerta          @default(MANUAL)
+  fecha_hora_finalizacion     DateTime?
+  duracion_total_alerta       Float?                        @default(0)
+  checklistBolsosEmergencias  checklist_bolsos_emergencia[]
+  informe                     informes_emergencia?
+  unidades_despachadas        despacho_unidades[]
+  apoyos_cuarteles            apoyos_inter_cuarteles[]
+  registros_zona_caliente     registros_zona_caliente[]
+  alertas_mayday              alertas_mayday[]
+  logs_comando                logs_traspaso_mando[]
 }
 
 model respuestas_alertas {
-  id               String          @id @default(uuid())
-  alertaId         alerta          @relation(fields: [alerta_id], references: [id])
-  alerta_id        String
-  usuarioId        usuarios        @relation(fields: [usuario_id], references: [id])
-  usuario_id       String
-  estado_respuesta tipos_respuesta
-  fecha_hora       DateTime
+  id                  String              @id @default(uuid())
+  alertaId            alerta              @relation(fields: [alerta_id], references: [id])
+  alerta_id           String
+  usuarioId           usuarios            @relation(fields: [usuario_id], references: [id])
+  usuario_id          String
+  estado_respuesta    tipos_respuesta
+  modalidad_respuesta modalidad_respuesta @default(CUARTEL)
+  latitud_respuesta   Float?
+  longitud_respuesta  Float?
+  eta_minutos         Int?
+  movil_asignado_id   String?
+  movilAsignado       camiones?           @relation("RespuestaMovil", fields: [movil_asignado_id], references: [id], onDelete: SetNull)
+  origen_offline      Boolean             @default(false)
+  fecha_hora          DateTime
 }
 
 model registros_comunicacion {
@@ -161,13 +277,20 @@ model registros_comunicacion {
 }
 
 model camiones {
-  id            String                      @id @default(uuid())
-  nombre_camion String
-  estado        estado_camion
-  sectores            sectores_camion[]
-  inventario          camiones_inventario[]
-  checklists          checklist_camiones_diario[]
-  controles_fluidos   control_fluidos[]
+  id                String                      @id @default(uuid())
+  nombre_camion     String
+  estado            estado_camion
+  cuartel_id        String                      @default("cuartel_yb")
+  cuartel           cuarteles                   @relation(fields: [cuartel_id], references: [id])
+  especialidad      String?
+  patente           String?
+  sectores          sectores_camion[]
+  inventario        camiones_inventario[]
+  checklists        checklist_camiones_diario[]
+  controles_fluidos control_fluidos[]
+  bolsos            bolsos[]
+  despachos         despacho_unidades[]
+  respuestas_movil  respuestas_alertas[]        @relation("RespuestaMovil")
 }
 
 model sectores_camion {
@@ -182,6 +305,9 @@ model herramientas {
   id                  String                @id @default(uuid())
   nombre_herramienta  String
   cantidad_disponible Int
+  cuartel_id          String                @default("cuartel_yb")
+  cuartel             cuarteles             @relation(fields: [cuartel_id], references: [id])
+  categoria_operativa String?
   inventarios         camiones_inventario[]
   bolsos_inventarios  bolsos_inventario[]
   detalles_checklist  checklist_detalle_cuartel[]
@@ -224,6 +350,10 @@ model bolsos {
   id                 String                        @id @default(uuid())
   nombre_bolso       String
   estado             estado_camion                 @default(ACTIVO)
+  cuartel_id         String                        @default("cuartel_yb")
+  cuartel            cuarteles                     @relation(fields: [cuartel_id], references: [id])
+  camion_id          String?
+  camionId           camiones?                     @relation(fields: [camion_id], references: [id], onDelete: SetNull)
   bolsos_inventarios bolsos_inventario[]
   checklists         checklist_bolsos_emergencia[]
 }
@@ -264,7 +394,9 @@ model checklist_cuartel {
   id            String   @id @default(uuid())
   fecha_control DateTime @default(now())
   usuario_id    String
+  cuartel_id    String   @default("cuartel_yb")
 
+  cuartel     cuarteles                   @relation(fields: [cuartel_id], references: [id])
   usuario     usuarios                    @relation(fields: [usuario_id], references: [id])
   detalles    checklist_detalle_cuartel[]
 }
@@ -293,15 +425,18 @@ model informes_emergencia {
 }
 
 model puntos_interes {
-  id          String        @id @default(uuid())
-  categoria   categoria_poi
-  nombre      String
-  descripcion String?
-  latitud     Float
-  longitud    Float
-  activo      Boolean       @default(true)
-  creado_por  String
-  usuario     usuarios      @relation(fields: [creado_por], references: [id])
+  id            String        @id @default(uuid())
+  categoria     categoria_poi
+  nombre        String
+  descripcion   String?
+  latitud       Float
+  longitud      Float
+  activo        Boolean       @default(true)
+  es_compartido Boolean       @default(true)
+  cuartel_id    String?
+  cuartel       cuarteles?    @relation(fields: [cuartel_id], references: [id])
+  creado_por    String
+  usuario       usuarios      @relation(fields: [creado_por], references: [id])
 }
 
 model control_fluidos {
@@ -330,4 +465,112 @@ model mantenimiento_herramientas {
   presion_trabajo     String
   estado_limpieza     String
   observaciones       String?
+}
+
+model despacho_unidades {
+  id                   String                 @id @default(uuid())
+  alerta               alerta                 @relation(fields: [alerta_id], references: [id], onDelete: Cascade)
+  alerta_id            String
+  camion               camiones               @relation(fields: [camion_id], references: [id])
+  camion_id            String
+  aptitud_salida       estado_aptitud_movil   @default(APTO)
+  observaciones_salida String?
+  despachado_en        DateTime               @default(now())
+  arribo_escena_en     DateTime?
+  regreso_base_en      DateTime?
+  despachado_por_id    String?
+  tripulacion          tripulacion_despacho[]
+
+  @@unique([alerta_id, camion_id])
+}
+
+model tripulacion_despacho {
+  id          String            @id @default(uuid())
+  despacho    despacho_unidades @relation(fields: [despacho_id], references: [id], onDelete: Cascade)
+  despacho_id String
+  usuario     usuarios          @relation(fields: [usuario_id], references: [id])
+  usuario_id  String
+  rol_a_bordo String            @default("DOTACION")
+  es_chofer   Boolean           @default(false)
+  abordado_en DateTime          @default(now())
+
+  @@unique([despacho_id, usuario_id])
+}
+
+model apoyos_inter_cuarteles {
+  id                     String               @id @default(uuid())
+  alerta                 alerta               @relation(fields: [alerta_id], references: [id], onDelete: Cascade)
+  alerta_id              String
+  cuartel_solicitante    cuarteles            @relation("CuartelSolicitante", fields: [cuartel_solicitante_id], references: [id])
+  cuartel_solicitante_id String
+  cuartel_destino        cuarteles            @relation("CuartelDestino", fields: [cuartel_destino_id], references: [id])
+  cuartel_destino_id     String
+  recurso_solicitado     String
+  estado                 estado_apoyo_cuartel @default(PENDIENTE)
+  notas_respuesta        String?
+  creado_en              DateTime             @default(now())
+  respondido_en          DateTime?
+  finalizado_en          DateTime?
+}
+
+model logs_traspaso_mando {
+  id                  String   @id @default(uuid())
+  alerta              alerta   @relation(fields: [alerta_id], references: [id], onDelete: Cascade)
+  alerta_id           String
+  comandante_anterior String?
+  comandante_nuevo    String
+  cuartel_nuevo_id    String
+  motivo              String?
+  fecha_hora          DateTime @default(now())
+}
+
+model registros_zona_caliente {
+  id                  String              @id @default(uuid())
+  alerta              alerta              @relation(fields: [alerta_id], references: [id], onDelete: Cascade)
+  alerta_id           String
+  usuario             usuarios            @relation("EraPersonalUsuario", fields: [usuario_id], references: [id])
+  usuario_id          String
+  registrado_por      usuarios            @relation("EraPersonalRegistrador", fields: [registrado_por_id], references: [id])
+  registrado_por_id   String
+  pareja_o_sector     String?
+  presion_inicial_bar Int                 @default(300)
+  capacidad_litros    Float               @default(6.8)
+  consumo_l_min       Float               @default(50)
+  autonomia_min       Int                 @default(32)
+  ingreso_en          DateTime            @default(now())
+  alerta_reserva_en   DateTime
+  egreso_en           DateTime?
+  presion_salida_bar  Int?
+  estado              estado_era_personal @default(ADENTRO)
+  observaciones       String?
+}
+
+model alertas_mayday {
+  id                  String        @id @default(uuid())
+  alerta              alerta        @relation(fields: [alerta_id], references: [id], onDelete: Cascade)
+  alerta_id           String
+  usuario_afectado    usuarios      @relation("MaydayAfectado", fields: [usuario_afectado_id], references: [id])
+  usuario_afectado_id String
+  reportado_por       usuarios      @relation("MaydayReportador", fields: [reportado_por_id], references: [id])
+  reportado_por_id    String
+  origen              origen_mayday
+  motivo              String
+  latitud             Float?
+  longitud            Float?
+  estado              estado_mayday @default(ACTIVO)
+  fecha_hora          DateTime      @default(now())
+  resuelto_en         DateTime?
+  notas_resolucion    String?
+}
+
+model idempotency_logs {
+  id            String   @id @default(uuid())
+  key           String   @unique
+  usuario_id    String
+  usuario       usuarios @relation(fields: [usuario_id], references: [id], onDelete: Cascade)
+  method        String
+  path          String
+  status_code   Int
+  response_body Json
+  created_at    DateTime @default(now())
 }

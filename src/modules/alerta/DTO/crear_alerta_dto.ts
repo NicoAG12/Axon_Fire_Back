@@ -8,6 +8,7 @@ export interface crearAlertaDTO {
     estado_alerta_id: string;
     prioridad?: 'ALTA' | 'MEDIA' | 'BAJA';
     usuario_alta_alerta: string;
+    cuartel_id?: string;
 }
 
 export interface crearAlertaConNotificacionDTO {
@@ -18,6 +19,9 @@ export interface crearAlertaConNotificacionDTO {
     observaciones: string;
     prioridad?: 'ALTA' | 'MEDIA' | 'BAJA';
     usuario_alta_alerta: string;
+    cuartel_id?: string;
     destinatariosIds?: string[];
     auto_asistir?: boolean;
+    unidadesIds?: string[];
+    comandante_incidente_nombre?: string;
 }

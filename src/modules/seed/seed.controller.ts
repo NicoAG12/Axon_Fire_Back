@@ -18,6 +18,13 @@ export class SeedController {
 
             // ── Limpiar en orden correcto (hijos antes que padres) ───────────
 
+            await prisma.alertas_mayday.deleteMany();
+            await prisma.registros_zona_caliente.deleteMany();
+            await prisma.logs_traspaso_mando.deleteMany();
+            await prisma.apoyos_inter_cuarteles.deleteMany();
+            await prisma.tripulacion_despacho.deleteMany();
+            await prisma.despacho_unidades.deleteMany();
+            await prisma.idempotency_logs.deleteMany();
             await prisma.checklist_detalle.deleteMany();
             await prisma.checklist_detalle_bolso.deleteMany();
             await prisma.checklist_detalle_cuartel.deleteMany();
@@ -41,6 +48,37 @@ export class SeedController {
             await prisma.bomberos_rangos.deleteMany();
             await prisma.tokens_dispositivos.deleteMany();
             await prisma.usuarios.deleteMany();
+            await prisma.cuarteles.deleteMany();
+
+            // ── Cuarteles ───────────────────────────────────────────────────
+            await prisma.cuarteles.createMany({
+                data: [
+                    {
+                        id: 'cuartel_yb',
+                        nombre: 'ASOCIACIÓN CUERPO DE RESCATE Y BOMBEROS VOLUNTARIOS DE YERBA BUENA',
+                        codigo: 'YB-01',
+                        ciudad: 'Yerba Buena',
+                        jurisdiccion: 'Yerba Buena / Gran San Miguel Oeste',
+                        direccion: 'Perú esq. J.I. Thames, Yerba Buena',
+                        telefono: '0381-4252670',
+                        resolucion: 'D.P.J. 228/08',
+                        latitud: -26.8167,
+                        longitud: -65.3167,
+                    },
+                    {
+                        id: 'cuartel_tafi',
+                        nombre: 'CUARTEL BOMBEROS VOLUNTARIOS DE TAFÍ VIEJO',
+                        codigo: 'TV-02',
+                        ciudad: 'Tafí Viejo',
+                        jurisdiccion: 'Tafí Viejo / Zona Norte',
+                        direccion: 'Av. Sáenz Peña 350, Tafí Viejo',
+                        telefono: '0381-4611234',
+                        resolucion: 'D.P.J. 412/10',
+                        latitud: -26.7336,
+                        longitud: -65.2597,
+                    },
+                ],
+            });
 
             // ── Rangos ──────────────────────────────────────────────────────
             await prisma.bomberos_rangos.createMany({

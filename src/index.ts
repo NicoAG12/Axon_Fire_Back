@@ -1,9 +1,12 @@
+import http from 'http';
 import express from 'express';
 import 'dotenv/config';
 import cors from 'cors';
 import bcrypt from 'bcrypt';
 import { prisma, getDatabaseTargetInfo } from './lib/prisma';
 import { verificarHeaders } from './middlewares/auth.middleware';
+import { initSocketServer } from './realtime/socket';
+import { startEscenaWatchers } from './modules/escena/escena.service';
 
 import rutasUsuarios from './routes/user.routes';
 import rutaAuth from './routes/auth.route';
@@ -27,6 +30,9 @@ import rutaPois from './routes/pois.routes';
 import rutaMaps from './routes/maps.route';
 import rutaControlFluidos from './routes/control_fluidos.route';
 import rutaMantenimientoHerramientas from './routes/mantenimiento_herramientas.route';
+import rutaCuarteles from './routes/cuarteles.route';
+import rutaDespacho from './routes/despacho.route';
+import rutaEscena from './routes/escena.route';
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '3000', 10);
@@ -42,6 +48,8 @@ async function ensureDatabaseSchema() {
       IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'estado_camion') THEN
         CREATE TYPE "estado_camion" AS ENUM ('ACTIVO', 'INACTIVO');
       END IF;
+
+      ALTER TYPE "user_roles" ADD VALUE IF NOT EXISTS 'SUPERADMIN';
 
       IF EXISTS (
         SELECT 1 FROM information_schema.tables
@@ -67,6 +75,58 @@ async function ensureDatabaseSchema() {
 }
 
 async function ensureBaseCatalogs() {
+  // 1. Estaciones provinciales base (Yerba Buena + vecinos operativos para apoyo mutuo)
+  await prisma.cuarteles.createMany({
+    data: [
+      {
+        id: 'cuartel_yb',
+        nombre: 'ASOCIACIÓN CUERPO DE RESCATE Y BOMBEROS VOLUNTARIOS DE YERBA BUENA',
+        codigo: 'YB-01',
+        ciudad: 'Yerba Buena',
+        jurisdiccion: 'Yerba Buena / Gran San Miguel Oeste',
+        direccion: 'Perú esq. J.I. Thames, Yerba Buena, Tucumán',
+        telefono: '0381-4252670',
+        resolucion: 'D.P.J. 228/08',
+        latitud: -26.8167,
+        longitud: -65.3167,
+        radio_geofence_m: 120,
+        activo: true,
+        estado_operativo: 'OPERATIVO',
+      },
+      {
+        id: 'cuartel_tafi',
+        nombre: 'CUARTEL BOMBEROS VOLUNTARIOS DE TAFÍ VIEJO',
+        codigo: 'TV-02',
+        ciudad: 'Tafí Viejo',
+        jurisdiccion: 'Tafí Viejo / Zona Norte',
+        direccion: 'Av. Sáenz Peña 350, Tafí Viejo, Tucumán',
+        telefono: '0381-4611234',
+        resolucion: 'D.P.J. 412/10',
+        latitud: -26.7336,
+        longitud: -65.2597,
+        radio_geofence_m: 120,
+        activo: true,
+        estado_operativo: 'OPERATIVO',
+      },
+      {
+        id: 'cuartel_smt',
+        nombre: 'CUARTEL CENTRAL SAN MIGUEL DE TUCUMÁN',
+        codigo: 'SMT-03',
+        ciudad: 'San Miguel de Tucumán',
+        jurisdiccion: 'Capital / Gran San Miguel',
+        direccion: 'Av. Sarmiento 780, San Miguel de Tucumán',
+        telefono: '0381-4221100',
+        resolucion: 'D.P.J. 105/99',
+        latitud: -26.8241,
+        longitud: -65.2226,
+        radio_geofence_m: 150,
+        activo: true,
+        estado_operativo: 'OPERATIVO',
+      },
+    ],
+    skipDuplicates: true,
+  });
+
   const rangosCount = await prisma.bomberos_rangos.count();
   if (rangosCount === 0) {
     await prisma.bomberos_rangos.createMany({
@@ -117,9 +177,9 @@ async function ensureBaseCatalogs() {
   }
 
   const usersCount = await prisma.usuarios.count();
+  const defaultPassword = process.env.BOOTSTRAP_ADMIN_PASSWORD || 'TEST_1_PASSWORD';
   if (usersCount === 0) {
     const defaultUser = process.env.BOOTSTRAP_ADMIN_USER || 'TEST_1_ADMIN';
-    const defaultPassword = process.env.BOOTSTRAP_ADMIN_PASSWORD || 'TEST_1_PASSWORD';
     const passwordHash = await bcrypt.hash(defaultPassword, 10);
     const firstRango = await prisma.bomberos_rangos.findFirst();
 
@@ -129,6 +189,7 @@ async function ensureBaseCatalogs() {
         nombre_usuario: defaultUser,
         password: passwordHash,
         rol: 'ADMIN',
+        cuartel_id: 'cuartel_yb',
         activo: true,
         ...(firstRango
           ? {
@@ -136,7 +197,7 @@ async function ensureBaseCatalogs() {
                 create: {
                   rango: firstRango.id,
                   nombre: 'Admin',
-                  apellido: 'Cuartel',
+                  apellido: 'Cuartel YB',
                 },
               },
             }
@@ -144,6 +205,74 @@ async function ensureBaseCatalogs() {
       },
     });
     console.log(`👤 Usuario administrador inicial creado: ${defaultUser}`);
+  }
+
+  // Sembrar comando provincial (SUPERADMIN) y admin vecino (Tafí Viejo) si aún no existen para demostraciones multi-cuartel
+  const superAdminExists = await prisma.usuarios.findFirst({ where: { rol: 'SUPERADMIN' } });
+  if (!superAdminExists) {
+    const passwordHash = await bcrypt.hash(defaultPassword, 10);
+    await prisma.usuarios.create({
+      data: {
+        id: 'cmd_prov_1',
+        nombre_usuario: 'CMD_PROVINCIAL',
+        password: passwordHash,
+        rol: 'SUPERADMIN',
+        cuartel_id: 'cuartel_yb',
+        activo: true,
+        bombero: {
+          create: {
+            rango: 'OFI',
+            nombre: 'Comando',
+            apellido: 'Provincial',
+          },
+        },
+      },
+    });
+  }
+
+  const tafiAdminExists = await prisma.usuarios.findFirst({ where: { cuartel_id: 'cuartel_tafi' } });
+  if (!tafiAdminExists) {
+    const passwordHash = await bcrypt.hash(defaultPassword, 10);
+    await prisma.usuarios.create({
+      data: {
+        id: 'admin_tafi_1',
+        nombre_usuario: 'ADMIN_TAFI',
+        password: passwordHash,
+        rol: 'ADMIN',
+        cuartel_id: 'cuartel_tafi',
+        activo: true,
+        bombero: {
+          create: {
+            rango: 'OFI',
+            nombre: 'Jefe',
+            apellido: 'Tafí Viejo',
+          },
+        },
+      },
+    });
+  }
+
+  const tafiTrucks = await prisma.camiones.count({ where: { cuartel_id: 'cuartel_tafi' } });
+  if (tafiTrucks === 0) {
+    await prisma.camiones.createMany({
+      data: [
+        {
+          id: 'movil_tv_01',
+          nombre_camion: 'Móvil TV-01 (Autobomba Apoyo)',
+          estado: 'ACTIVO',
+          cuartel_id: 'cuartel_tafi',
+          especialidad: 'AUTOBOMBA',
+        },
+        {
+          id: 'movil_smt_01',
+          nombre_camion: 'Móvil SMT-04 (Cisterna 10.000L)',
+          estado: 'ACTIVO',
+          cuartel_id: 'cuartel_smt',
+          especialidad: 'CISTERNA',
+        },
+      ],
+      skipDuplicates: true,
+    });
   }
 }
 
@@ -166,22 +295,19 @@ async function main() {
       );
     }
 
-    // 1. Verificar conexión real con la DB
     await prisma.$connect();
     await prisma.$queryRawUnsafe('SELECT 1');
     console.log('✅ Conectado a PostgreSQL correctamente');
     await ensureDatabaseSchema();
     await ensureBaseCatalogs();
 
-    // Health check para Render
     app.get('/', (_req, res) => {
-      res.status(200).json({ ok: true, service: 'axon-fire-back' });
+      res.status(200).json({ ok: true, service: 'axon-fire-back', multi_cuartel: true });
     });
     app.get('/health', (_req, res) => {
       res.status(200).json({ ok: true, service: 'axon-fire-back' });
     });
 
-    // 2. Asociar nuestras rutas a Express
     app.use('/usuarios', verificarHeaders, rutasUsuarios);
     app.use('/auth', rutaAuth);
     app.use('/alerta', rutaAlerta);
@@ -204,11 +330,17 @@ async function main() {
     app.use('/api/maps', rutaMaps);
     app.use('/control_fluidos', verificarHeaders, rutaControlFluidos);
     app.use('/mantenimiento_herramientas', verificarHeaders, rutaMantenimientoHerramientas);
+    app.use('/api/cuarteles', rutaCuarteles);
+    app.use('/api/despacho', rutaDespacho);
+    app.use('/api/escena', rutaEscena);
 
-    // 3. Poner el servidor a escuchar peticiones
-    app.listen(PORT, '0.0.0.0', () => {
-      console.log(`🚀 Servidor Express corriendo en http://localhost:${PORT}`);
-      console.log(`   Y accesible desde la red en http://0.0.0.0:${PORT}`);
+    const httpServer = http.createServer(app);
+    initSocketServer(httpServer);
+    startEscenaWatchers();
+
+    httpServer.listen(PORT, '0.0.0.0', () => {
+      console.log(`🚀 Servidor HTTP + WebSocket corriendo en http://localhost:${PORT}`);
+      console.log(`   Accesible desde la red en http://0.0.0.0:${PORT}`);
     });
   } catch (error) {
     console.error('❌ Error al conectar con la base de datos:', error);
@@ -217,15 +349,3 @@ async function main() {
 }
 
 main();
-
-// Cierre limpio de la conexión al terminar el proceso
-process.on('SIGINT', async () => {
-  await prisma.$disconnect();
-  console.log('🔌 Conexión cerrada correctamente');
-  process.exit(0);
-});
-
-process.on('SIGTERM', async () => {
-  await prisma.$disconnect();
-  process.exit(0);
-});

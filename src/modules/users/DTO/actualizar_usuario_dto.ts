@@ -5,6 +5,7 @@ export interface actualizarUsuarioDTO {
     rol?: user_roles;
     rango?: string;
     nombre_usuario?: string;
+    cuartel_id?: string;
     bombero?: {
         nombre?: string;
         apellido?: string;

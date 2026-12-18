@@ -6,4 +6,5 @@ export interface loginDTO {
 export interface tokenDTO {
     id_usuario: string;
     rol: string;
+    cuartel_id?: string;
 }
