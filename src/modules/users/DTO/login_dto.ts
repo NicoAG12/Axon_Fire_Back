@@ -1,6 +1,7 @@
 export interface loginDTO {
     nombre_usuario: string;
     password: string;
+    cuartel_id?: string;
 }
 
 export interface tokenDTO {

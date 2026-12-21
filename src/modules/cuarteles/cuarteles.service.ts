@@ -88,30 +88,47 @@ export class CuartelesService {
     radio_geofence_m?: number;
     estado_operativo?: estado_operativo_cuartel;
   }) => {
-    const created = await prisma.cuarteles.create({
-      data: {
-        ...(data.id ? { id: data.id } : {}),
-        nombre: data.nombre.trim(),
-        codigo: data.codigo.trim().toUpperCase(),
-        ciudad: data.ciudad.trim(),
-        jurisdiccion: data.jurisdiccion.trim(),
-        direccion: data.direccion.trim(),
-        telefono: data.telefono || null,
-        resolucion: data.resolucion || null,
-        latitud: Number(data.latitud),
-        longitud: Number(data.longitud),
-        radio_geofence_m: data.radio_geofence_m ? Number(data.radio_geofence_m) : 120,
-        estado_operativo: data.estado_operativo || 'OPERATIVO',
-      },
-    });
-    emitProvincialAll('cuartel:actualizado', created);
-    return created;
+    if (!data.nombre?.trim() || !data.codigo?.trim() || !data.ciudad?.trim() || !data.jurisdiccion?.trim() || !data.direccion?.trim()) {
+      throw new Error('Nombre, código, ciudad, jurisdicción y dirección son obligatorios');
+    }
+    const lat = Number(data.latitud);
+    const lon = Number(data.longitud);
+    if (Number.isNaN(lat) || Number.isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+      throw new Error('Las coordenadas de latitud y longitud deben ser válidas');
+    }
+
+    try {
+      const created = await prisma.cuarteles.create({
+        data: {
+          ...(data.id ? { id: data.id } : {}),
+          nombre: data.nombre.trim(),
+          codigo: data.codigo.trim().toUpperCase(),
+          ciudad: data.ciudad.trim(),
+          jurisdiccion: data.jurisdiccion.trim(),
+          direccion: data.direccion.trim(),
+          telefono: data.telefono?.trim() || null,
+          resolucion: data.resolucion?.trim() || null,
+          latitud: lat,
+          longitud: lon,
+          radio_geofence_m: data.radio_geofence_m ? Number(data.radio_geofence_m) : 120,
+          estado_operativo: data.estado_operativo || 'OPERATIVO',
+        },
+      });
+      emitProvincialAll('cuartel:actualizado', created);
+      return created;
+    } catch (error: any) {
+      if (error?.code === 'P2002') {
+        throw new Error('Ya existe un cuartel registrado con ese código');
+      }
+      throw error;
+    }
   };
 
   actualizarCuartel = async (
     id: string,
     data: Partial<{
       nombre: string;
+      codigo: string;
       ciudad: string;
       jurisdiccion: string;
       direccion: string;
@@ -128,24 +145,41 @@ export class CuartelesService {
     if (!ctx.isSuperAdmin && id !== ctx.userCuartelId) {
       throw new Error('No tiene permisos para modificar otro cuartel');
     }
-    const updated = await prisma.cuarteles.update({
-      where: { id },
-      data: {
-        ...(data.nombre !== undefined ? { nombre: data.nombre.trim() } : {}),
-        ...(data.ciudad !== undefined ? { ciudad: data.ciudad.trim() } : {}),
-        ...(data.jurisdiccion !== undefined ? { jurisdiccion: data.jurisdiccion.trim() } : {}),
-        ...(data.direccion !== undefined ? { direccion: data.direccion.trim() } : {}),
-        ...(data.telefono !== undefined ? { telefono: data.telefono } : {}),
-        ...(data.resolucion !== undefined ? { resolucion: data.resolucion } : {}),
-        ...(data.latitud !== undefined ? { latitud: Number(data.latitud) } : {}),
-        ...(data.longitud !== undefined ? { longitud: Number(data.longitud) } : {}),
-        ...(data.radio_geofence_m !== undefined ? { radio_geofence_m: Number(data.radio_geofence_m) } : {}),
-        ...(data.estado_operativo !== undefined ? { estado_operativo: data.estado_operativo } : {}),
-        ...(data.activo !== undefined && ctx.isSuperAdmin ? { activo: data.activo } : {}),
-      },
-    });
-    emitProvincialAll('cuartel:actualizado', updated);
-    return updated;
+    if (data.latitud !== undefined && (Number.isNaN(Number(data.latitud)) || Number(data.latitud) < -90 || Number(data.latitud) > 90)) {
+      throw new Error('Latitud inválida');
+    }
+    if (data.longitud !== undefined && (Number.isNaN(Number(data.longitud)) || Number(data.longitud) < -180 || Number(data.longitud) > 180)) {
+      throw new Error('Longitud inválida');
+    }
+
+    try {
+      const updated = await prisma.cuarteles.update({
+        where: { id },
+        data: {
+          ...(data.nombre !== undefined ? { nombre: data.nombre.trim() } : {}),
+          ...(data.codigo !== undefined && ctx.isSuperAdmin && data.codigo.trim()
+            ? { codigo: data.codigo.trim().toUpperCase() }
+            : {}),
+          ...(data.ciudad !== undefined ? { ciudad: data.ciudad.trim() } : {}),
+          ...(data.jurisdiccion !== undefined ? { jurisdiccion: data.jurisdiccion.trim() } : {}),
+          ...(data.direccion !== undefined ? { direccion: data.direccion.trim() } : {}),
+          ...(data.telefono !== undefined ? { telefono: data.telefono?.trim() || null } : {}),
+          ...(data.resolucion !== undefined ? { resolucion: data.resolucion?.trim() || null } : {}),
+          ...(data.latitud !== undefined ? { latitud: Number(data.latitud) } : {}),
+          ...(data.longitud !== undefined ? { longitud: Number(data.longitud) } : {}),
+          ...(data.radio_geofence_m !== undefined ? { radio_geofence_m: Number(data.radio_geofence_m) } : {}),
+          ...(data.estado_operativo !== undefined ? { estado_operativo: data.estado_operativo } : {}),
+          ...(data.activo !== undefined && ctx.isSuperAdmin ? { activo: data.activo } : {}),
+        },
+      });
+      emitProvincialAll('cuartel:actualizado', updated);
+      return updated;
+    } catch (error: any) {
+      if (error?.code === 'P2002') {
+        throw new Error('Ya existe otro cuartel registrado con ese código');
+      }
+      throw error;
+    }
   };
 
   obtenerResumenProvincial = async (ctx: CuartelRequestContext) => {

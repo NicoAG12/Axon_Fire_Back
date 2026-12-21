@@ -108,8 +108,8 @@ export class UsuarioService {
       if (data.rol === "SUPERADMIN" && !requester.isSuperAdmin) {
         throw new HttpError("Solo Comando Provincial puede asignar rol SUPERADMIN", 403);
       }
-      if (id === requester.id_usuario && data.rol === "USER") {
-        throw new HttpError("No podés quitar tu propio rol de administrador", 400);
+      if (id === requester.id_usuario && data.rol !== requester.rol) {
+        throw new HttpError("No podés cambiar tu propio rol en el sistema", 400);
       }
       if (usuarioActual.rol === "ADMIN" && data.rol === "USER") {
         const totalAdmins = await this.usuarioRepo.contarAdmins(usuarioActual.cuartel_id);

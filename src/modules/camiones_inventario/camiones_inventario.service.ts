@@ -1,6 +1,7 @@
 import { CamionesInventarioRepositorio } from "./camiones_inventario.repository";
 import { AgregarInventarioDTO, ActualizarInventarioDTO } from "./DTO/camiones_inventario_DTO";
 import { HerramientasRepositorio } from "../herramientas/herramientas.repository";
+import { prisma } from "../../lib/prisma";
 
 interface InventarioItem {
     inventarioId: string;
@@ -15,12 +16,21 @@ export class CamionesInventarioService {
     private herramientasRepositorio = new HerramientasRepositorio();
 
     async agregarInventario(data: AgregarInventarioDTO) {
-        const herramienta = await this.herramientasRepositorio.obtenerPorId(data.herramientaId);
+        const [herramienta, camion] = await Promise.all([
+            this.herramientasRepositorio.obtenerPorId(data.herramientaId),
+            prisma.camiones.findUnique({ where: { id: data.camionId }, select: { id: true, cuartel_id: true } }),
+        ]);
         if (!herramienta) {
-            throw new Error("Herramienta no encontrada");
+            throw Object.assign(new Error("Herramienta no encontrada"), { statusCode: 404 });
+        }
+        if (!camion) {
+            throw Object.assign(new Error("Camión no encontrado"), { statusCode: 404 });
+        }
+        if (herramienta.cuartel_id !== camion.cuartel_id) {
+            throw Object.assign(new Error("La herramienta seleccionada pertenece a otro cuartel."), { statusCode: 400 });
         }
         if (herramienta.cantidad_disponible < data.cantidad) {
-            throw new Error("No hay suficiente stock");
+            throw Object.assign(new Error("No hay suficiente stock"), { statusCode: 400 });
         }
         return await this.repositorio.agregarInventario(data);
     }
