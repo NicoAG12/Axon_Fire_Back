@@ -207,6 +207,16 @@ async function ensureBaseCatalogs() {
     console.log(`👤 Usuario administrador inicial creado: ${defaultUser}`);
   }
 
+  const defaultRango =
+    (await prisma.bomberos_rangos.findFirst({
+      where: {
+        OR: [
+          { id: 'OFI' },
+          { nombre_rol: { equals: 'OFICIAL', mode: 'insensitive' } },
+        ],
+      },
+    })) || (await prisma.bomberos_rangos.findFirst());
+
   // Sembrar comando provincial (SUPERADMIN) y admin vecino (Tafí Viejo) si aún no existen para demostraciones multi-cuartel
   const superAdminExists = await prisma.usuarios.findFirst({ where: { rol: 'SUPERADMIN' } });
   if (!superAdminExists) {
@@ -219,13 +229,17 @@ async function ensureBaseCatalogs() {
         rol: 'SUPERADMIN',
         cuartel_id: 'cuartel_yb',
         activo: true,
-        bombero: {
-          create: {
-            rango: 'OFI',
-            nombre: 'Comando',
-            apellido: 'Provincial',
-          },
-        },
+        ...(defaultRango
+          ? {
+              bombero: {
+                create: {
+                  rango: defaultRango.id,
+                  nombre: 'Comando',
+                  apellido: 'Provincial',
+                },
+              },
+            }
+          : {}),
       },
     });
   }
@@ -241,13 +255,17 @@ async function ensureBaseCatalogs() {
         rol: 'ADMIN',
         cuartel_id: 'cuartel_tafi',
         activo: true,
-        bombero: {
-          create: {
-            rango: 'OFI',
-            nombre: 'Jefe',
-            apellido: 'Tafí Viejo',
-          },
-        },
+        ...(defaultRango
+          ? {
+              bombero: {
+                create: {
+                  rango: defaultRango.id,
+                  nombre: 'Jefe',
+                  apellido: 'Tafí Viejo',
+                },
+              },
+            }
+          : {}),
       },
     });
   }

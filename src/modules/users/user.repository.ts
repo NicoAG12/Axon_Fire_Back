@@ -58,8 +58,13 @@ export class UsuarioRepositorio {
   }
 
   async obtenerUsuarioPorNombreUsuario(nombre_usuario: string) {
-    return await prisma.usuarios.findUnique({
-      where: { nombre_usuario },
+    return await prisma.usuarios.findFirst({
+      where: {
+        nombre_usuario: {
+          equals: nombre_usuario.trim(),
+          mode: "insensitive",
+        },
+      },
       include: {
         cuartel: true,
         bombero: {
